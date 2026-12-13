@@ -16,6 +16,28 @@ if not api_key:
 client = genai.Client(api_key=api_key)
 MODEL = "gemini-3.5-flash-lite"
 
+import time
+
+MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash"]  # first one, then backup
+
+
+def ask_ai(prompt):
+    """Try each model a few times, because Google is sometimes busy (503)."""
+    last_error = None
+    for model in MODELS:
+        for attempt in range(3):
+            try:
+                response = client.models.generate_content(model=model, contents=prompt)
+                return response.text
+            except Exception as e:
+                last_error = e
+                text = str(e)
+                if "503" in text or "429" in text or "UNAVAILABLE" in text:
+                    time.sleep(2 * (attempt + 1))  # wait 2s, 4s, 6s
+                    continue
+                break  # another kind of error (like model not found): try the next model
+    raise last_error
+
 # ---------- English base text (translated automatically) ----------
 BASE = {
     "title": "YouTube Helper",
@@ -186,9 +208,9 @@ A good description (3-4 lines). {channel_line}
 
         with st.spinner(T["wait"]):
             try:
-                response = client.models.generate_content(model=MODEL, contents=prompt)
-                st.markdown(response.text)
-                st.code(response.text, language=None)
+                result = ask_ai(prompt)
+                st.markdown(result)
+                st.code(result, language=None)
             except Exception as e:
                 st.error(T["error"])
                 st.caption(str(e))
